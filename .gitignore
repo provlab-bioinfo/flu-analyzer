@@ -6,7 +6,7 @@ work/
 tests/results/
 tests/work/
 tests/.nextflow*
-tests/test_data/fastq/*
+tests/test_data/*
 
 # General logs
 *.log

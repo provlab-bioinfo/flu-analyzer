@@ -18,6 +18,7 @@ ENV_CONFIG_DIR="${CONFIG_DIR}/environments"
 # ==========================================================
 
 ENVIRONMENT="production"
+SKIP_DOWNLOAD=0
 
 # ==========================================================
 # Usage
@@ -29,16 +30,25 @@ Usage:
     bash build_reference_db.sh [options] [reference-db options]
 
 Options:
-    --env ENV       Environment: development or production
-                    (default: production)
-    -h, --help      Show this help message
+    --env ENV           Environment: development or production
+                        (default: production)
+    --skip-download     Skip BV-BRC download and use supplied JSON files
+    -h, --help          Show this help message
 
 All other arguments are passed to fluab-reference-db/bin/run_pipeline.sh.
 
 Examples:
     bash build_reference_db.sh
+
     bash build_reference_db.sh --env development
+
     bash build_reference_db.sh --env production --outdir /path/to/output
+
+    bash build_reference_db.sh --env development --skip-download \
+        --seq_json_file test_data/influenza_ab_sequences_raw.json \
+        --meta_json_file test_data/influenza_ab_meta_raw.json \
+        --outdir test_build_db_results
+
     bash build_reference_db.sh --env development --batch 200
 
 EOF
@@ -62,6 +72,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --env=*)
             ENVIRONMENT="${1#*=}"
+            shift
+            ;;
+        --skip-download)
+            SKIP_DOWNLOAD=1
             shift
             ;;
         -h|--help)
@@ -123,11 +137,14 @@ fi
 # Run reference database pipeline
 # ==========================================================
 
+export SKIP_DOWNLOAD
+
 echo "=========================================================="
 echo " Influenza reference database"
 echo "=========================================================="
-echo "Environment: ${ENVIRONMENT}"
-echo "Pipeline:    ${FLUAB_DB_PIPELINE_DIR}"
+echo "Environment:     ${ENVIRONMENT}"
+echo "Skip download:   ${SKIP_DOWNLOAD}"
+echo "Pipeline:        ${FLUAB_DB_PIPELINE_DIR}"
 echo "=========================================================="
 
 bash "${DB_LAUNCHER}" "${DB_ARGS[@]}"

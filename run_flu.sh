@@ -23,6 +23,20 @@ fi
 ENVIRONMENT="production"
 
 # ==========================================================
+# SLURM toggle
+#
+# USE_SLURM and SLURM_EXPLICIT:
+#   - If --slurm was NOT given on the command line, the profile
+#     from the environment config is used as-is
+#     (e.g. NF_PROFILE="singularity,slurm" in production.config).
+#   - If --slurm on  was given: NF_PROFILE="singularity,slurm"
+#   - If --slurm off was given: NF_PROFILE="singularity"
+# ==========================================================
+
+USE_SLURM=1
+SLURM_EXPLICIT=0
+
+# ==========================================================
 # Functions
 # ==========================================================
 
@@ -43,12 +57,17 @@ Arguments:
 Options:
     --env ENV             Environment: development or production
                           Default: production
+    --slurm [on|off]      Override the Nextflow profile:
+                          on  -> "singularity,slurm"  (SLURM executor)
+                          off -> "singularity"        (local executor)
+                          Default: use the environment config's NF_PROFILE
     -h, --help            Show this help message
     -v, --version         Show version
 
 Example:
     ./run_flu.sh samplesheet.csv results/
     ./run_flu.sh samplesheet.csv results/ --env development
+    ./run_flu.sh samplesheet.csv results/ --slurm off
 
 EOF
 }
@@ -92,6 +111,21 @@ while [[ $# -gt 0 ]]; do
             fi
             ENVIRONMENT="$2"
             shift 2
+            ;;
+        --slurm)
+            if [[ $# -ge 2 ]] && [[ "$2" =~ ^(on|off)$ ]]; then
+                if [[ "$2" == "on" ]]; then
+                    USE_SLURM=1
+                else
+                    USE_SLURM=0
+                fi
+                SLURM_EXPLICIT=1
+                shift 2
+            else
+                USE_SLURM=1
+                SLURM_EXPLICIT=1
+                shift
+            fi
             ;;
         -h|--help)
             usage
@@ -145,11 +179,17 @@ if [[ ! -f "$ENV_CONFIG" ]]; then
     exit 1
 fi
 
-# Source dependencies first because environment configuration
-# uses variables defined in dependencies.config.
-
 source "$DEPENDENCIES_CONFIG"
 source "$ENV_CONFIG"
+
+# Override NF_PROFILE only if --slurm was explicitly given
+if [[ "$SLURM_EXPLICIT" -eq 1 ]]; then
+    if [[ "$USE_SLURM" -eq 1 ]]; then
+        NF_PROFILE="singularity,slurm"
+    else
+        NF_PROFILE="singularity"
+    fi
+fi
 
 QCFLOW_CONFIG="${PIPELINE_CONFIG_DIR}/nf-qcflow.config"
 FLUAB_CONFIG="${PIPELINE_CONFIG_DIR}/nf-fluab.config"
@@ -235,6 +275,12 @@ trap 'error_exit $? $LINENO' ERR
 FLUAB_DB_TARGET="$(readlink -f "$FLUAB_DB")"
 RUN_DATE="$(date '+%Y-%m-%d %H:%M:%S')"
 
+if [[ "$SLURM_EXPLICIT" -eq 1 ]]; then
+    SLURM_STATUS="$([[ $USE_SLURM -eq 1 ]] && echo "on (--slurm on)" || echo "off (--slurm off)")"
+else
+    SLURM_STATUS="from config (NF_PROFILE=${NF_PROFILE})"
+fi
+
 log "=========================================================="
 log "flu-analyzer v${VERSION}"
 log "=========================================================="
@@ -243,6 +289,7 @@ log "Environment: ${ENVIRONMENT}"
 log "Input samplesheet: ${SAMPLESHEET}"
 log "Results directory: ${RESULTS_DIR}"
 log "Nextflow profile: ${NF_PROFILE}"
+log "SLURM: ${SLURM_STATUS}"
 log ""
 log "Pipeline versions:"
 log "  flu-analyzer: ${VERSION}"
@@ -262,6 +309,7 @@ Analysis date: ${RUN_DATE}
 Environment: ${ENVIRONMENT}
 Input samplesheet: ${SAMPLESHEET}
 Nextflow profile: ${NF_PROFILE}
+SLURM: ${SLURM_STATUS}
 
 Pipeline versions:
   flu-analyzer: ${VERSION}
